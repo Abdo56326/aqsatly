@@ -186,7 +186,7 @@ function dueTable(){
 }
 function render(){
   const A=db.map(account), card=(l,v)=>`<div class="card"><div class="metric-label">${l}</div><div class="metric">${v}</div></div>`;
-  $('metrics').innerHTML=card('إجمالي الأقساط (من غير المقدم)',money(sum(A.map(a=>a.total))))+card('صافي الربح المتوقع',money(sum(db.map((s,i)=>s.price>0?s.price-s.price+A[i].profit:0))))+card('المحصل من الأقساط',money(sum(A.map(a=>a.paid))))+card('المتبقي',money(sum(A.map(a=>a.remaining))))+card('عدد العملاء',clients().length)+card('حسابات جارية / خلصت',A.filter(a=>a.remaining>0).length+' / '+A.filter(a=>a.remaining<=0).length)+card('فلوس لسه برا',money(sum(A.map(a=>a.remaining))))+card('متأخرات',money(sum(A.map(a=>a.late))));
+  $('metrics').innerHTML=card('إجمالي الإجمالي بعد الزيادة',money(sum(A.map(a=>a.total))))+card('إجمالي قيمة الزيادة بعد النسبة',money(sum(A.map(a=>a.profit))))+card('إجمالي سعر الأجهزة',money(sum(db.map(x=>x.price))))+card('إجمالي المتبقي على العميل',money(sum(A.map(a=>a.remaining))))+card('عدد العملاء',clients().length)+card('حسابات جارية / خلصت',A.filter(a=>a.remaining>0).length+' / '+A.filter(a=>a.remaining<=0).length)+card('إجمالي القسط الشهري',money(sum(A.filter(a=>a.remaining>0).map(a=>a.monthly))));
   const noCost=db.filter(s=>!(s.price>0)).length;
   if(noCost)$('metrics').innerHTML+=`<div class="notice" style="grid-column:1/-1;margin:0">${noCost} عملية من غير سعر، فمش داخلة في الربح ورأس المال.</div>`;
   $('dueDash').innerHTML=$('dueAll').innerHTML=dueTable();
@@ -207,22 +207,7 @@ function render(){
 let curClient=null;
 const keyOf=s=>String(s.custPhone).replace(/\D/g,'')||s.custName.trim().replace(/['\\]/g,'');
 function rating(sales){
-  const limit=new Date();limit.setDate(limit.getDate()-5);const old=iso(limit);
-  const plus5=d=>{const x=new Date(d+'T00:00');x.setDate(x.getDate()+5);return iso(x)};
-  let judged=0,bad=0,veryLate=false;
-  sales.forEach(s=>{
-    const pays=[...s.payments].sort((a,b)=>a.date.localeCompare(b.date));let need=0;
-    account(s).rows.forEach(r=>{
-      need=r2(need+r.amount);let got=0;
-      const full=pays.find(p=>(got=r2(got+p.amount))>=need);
-      if(full){judged++;if(full.date>plus5(r.due))bad++}
-      else if(r.due<old){judged++;bad++;if(r.due<addMonths(old,-1))veryLate=true}
-    });
-  });
-  if(!judged)return'<span class="status neutral">جديد</span>';
-  const ok=(judged-bad)/judged, txt=` (${judged-bad} من ${judged} في الميعاد)`;
-  if(veryLate||ok<.6)return'<span class="status bad">بيتأخر</span>'+txt;
-  return(ok<.9?'<span class="status warn">متوسط</span>':'<span class="status">ملتزم</span>')+txt;
+  return sales.some(s=>account(s).remaining>0)?'<span class="status warn">جاري</span>':'<span class="status">خالص</span>';
 }
 function clients(){
   const G={};db.forEach(s=>(G[keyOf(s)]||(G[keyOf(s)]=[])).push(s));
