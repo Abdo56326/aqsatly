@@ -152,7 +152,8 @@ const dt=s=>s?s.split('-').reverse().join('/'):'';
 function addMonths(s,n){const[y,m,d]=s.split('-').map(Number);const last=new Date(y,m+n,0).getDate();return iso(new Date(y,m-1+n,Math.min(d,last)))}
 function terms(s){
   const rem=r2(s.price-s.down), profit=r2(rem*s.rate/100), total=r2(rem+profit);
-  const monthly=Math.floor(total/s.months), last=r2(total-monthly*(s.months-1));
+  // round=10: أعلى مضاعف 10 (العمليات القديمة تفضل على التقريب القديم)
+  const monthly=s.round===10?Math.ceil(r2(total/s.months)/10)*10:Math.floor(total/s.months), last=r2(total-monthly*(s.months-1));
   return{rem,profit,total,monthly,last};
 }
 function account(s){
@@ -240,7 +241,7 @@ function detail(id){cur=id;renderDetail();show('detail')}
 function renderDetail(){
   const s=db.find(x=>x.id===cur); if(!s){$('det').innerHTML='';return}
   const a=account(s);
-  const info=[['العميل',esc(s.custName)],['الهاتف',wa(s.custPhone)],['رقم بديل / ضامن',wa(s.altPhone)],['العنوان',esc(s.custAddress)],['الجهاز',esc(`${s.type} ${s.brand} ${s.model}`)],['المواصفات',esc(`${s.spec} ${s.extra}`)],['تاريخ الاستلام',dt(s.saleDate)],['سعر الجهاز',money(s.price)],['المقدم',money(s.down)],['صافي الربح المتوقع',s.price>0?money(s.price-s.price+a.profit):'سجّل سعر الشراء'],['نسبة وقيمة الزيادة',`${s.rate}% = ${money(a.profit)}`],['إجمالي الأقساط',money(a.total)],['القسط / الأخير',`${money(a.monthly)} / ${money(a.last)}`],['المدفوع من الأقساط',money(a.paid)],['المدفوع شامل المقدم',money(a.collected)],['المتبقي',money(a.remaining)],['الحالة',badge(a)]];
+  const info=[['العميل',esc(s.custName)],['الهاتف',wa(s.custPhone)],['رقم بديل / ضامن',wa(s.altPhone)],['العنوان',esc(s.custAddress)],['الجهاز',esc(`${s.type} ${s.brand} ${s.model}`)],['المواصفات',esc(`${s.spec} ${s.extra}`)],['تاريخ الاستلام',dt(s.saleDate)],['سعر الجهاز',money(s.price)],['المقدم',money(s.down)],['صافي الربح المتوقع',s.price>0?money(s.price-s.price+a.profit):'سجّل سعر الشراء'],['نسبة وقيمة الزيادة',`${s.rate}% = ${money(a.profit)}`],['إجمالي الأقساط',money(a.total)],['القسط / الأخير',`${money(a.monthly)} / ${money(a.last)}`+(a.last!==a.monthly?' <small>(القسط الأخير يشمل تسوية فروق التقريب)</small>':'')],['المدفوع من الأقساط',money(a.paid)],['المدفوع شامل المقدم',money(a.collected)],['المتبقي',money(a.remaining)],['الحالة',badge(a)]];
   $('det').innerHTML=`<div class="panel wrap">${table(['البيان','القيمة'],info)}</div>`+
   (a.next?`<div class="panel"><div class="field"><label>المبلغ المستلم (القسط رقم ${a.next.n})</label><input id="pay" type="number" value="${a.next.owe}"></div><div class="field"><label>تاريخ الدفع</label><input id="payDate" type="date" value="${iso(new Date())}"></div><div class="actions"><button class="btn" onclick="pay()">تم الدفع</button></div></div>`:'')+
   `<div class="panel wrap">${table(['#','الاستحقاق','القسط','المدفوع','الحالة'],a.rows.map(x=>[x.n,dt(x.due),money(x.amount),money(x.got),x.owe<=0?'<span class="status">تم الدفع</span>':x.late?'<span class="status bad">متأخر</span>':x.got?'<span class="status warn">دفع جزء</span>':'<span class="status neutral">لم يحن</span>']))}</div>`+
@@ -252,14 +253,17 @@ function undo(){const s=get();if(s.payments.length&&confirm('إلغاء آخر �
 function del(){if(confirm('حذف العملية وكل دفعاتها نهائياً؟')){db=db.filter(x=>x.id!==cur);cur=null;store();render();show('customers')}}
 const ids=['custName','custPhone','custAddress','altPhone','type','brand','model','spec','extra','saleDate','price','down','rate','months','firstDue'];
 function read(){const s={};ids.forEach(i=>s[i]=$(i).value.trim());['price','down','rate','months'].forEach(i=>s[i]=+s[i]||0);s.months=Math.min(60,Math.max(1,Math.floor(s.months)));return s}
-function calc(){const s=read(),t=terms(s);
+function calc(){const s=read();s.round=editId?db.find(x=>x.id===editId)?.round:10;const t=terms(s);
   const c=!editId&&(s.custPhone||s.custName)&&clients().find(c=>c.key===keyOf(s));
   $('known').innerHTML=c?`<div class="notice">عميل قديم: ${esc(c.name)}، ${c.rating}، المتبقي عليه ${money(c.remaining)}</div>`:'';$('specLabel').textContent=specs[s.type];
-  $('calc').innerHTML=[['المتبقي بعد المقدم',t.rem],['قيمة الزيادة',t.profit],['القسط الشهري',t.monthly],['القسط الأخير',t.last],['المطلوب من العميل بعد الزيادة (من غير المقدم)',t.total]].map(x=>`<div class="calcrow"><span>${x[0]}</span><strong>${money(x[1])}</strong></div>`).join('')}
+  $('calc').innerHTML=[['المتبقي بعد المقدم',t.rem],['قيمة الزيادة',t.profit],['القسط الشهري',t.monthly],['القسط الأخير'+(t.last!==t.monthly?' <small style="opacity:.7">(القسط الأخير يشمل تسوية فروق التقريب)</small>':''),t.last],['المطلوب من العميل بعد الزيادة (من غير المقدم)',t.total]].map(x=>`<div class="calcrow"><span>${x[0]}</span><strong>${money(x[1])}</strong></div>`).join('')}
 let editId=null;
 function save(){const s=read(),old=db.find(x=>x.id===editId);
   if(!s.custName||!s.saleDate||s.price<=0||s.price<0||s.down<0||s.down>=s.price||s.rate<0)return alert('راجع الاسم وتاريخ الاستلام، وأن المقدم أقل من السعر.');
   if(s.firstDue&&s.firstDue<s.saleDate)return alert('تاريخ أول قسط قبل تاريخ استلام الجهاز. راجعه.');
+  s.round=old?old.round:10;
+  if(old&&old.round!==10&&confirm('العملية دي محسوبة بالتقريب القديم. تطبق التقريب الجديد (لأقرب 10 لأعلى)؟\nإلغاء = تفضل زي ما هي.'))s.round=10;
+  if(terms(s).last<=0)return alert('المبلغ صغير على عدد الشهور ده مع تقريب القسط لـ10. قلل عدد الشهور.');
   s.id=old?old.id:String(Date.now());s.payments=old?old.payments:[];
   if(sum(s.payments.map(p=>p.amount))>terms(s).total)return alert('المدفوع بالفعل أكبر من إجمالي الأقساط الجديد. راجع الأرقام.');
   if(old)db[db.indexOf(old)]=s;else db.push(s);
